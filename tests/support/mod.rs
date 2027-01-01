@@ -40,6 +40,11 @@ unsafe extern "C" fn register_hook(_: *mut c_void, desc: *const HookDesc, _: *mu
     if d.target_rva == 0x0375_D280 && std::env::var_os(TEXT_REFUSED).is_some() {
         return 6;
     }
+    // VISE looks past a runner's 5-byte jump only if there are expected bytes after it.
+    if d.expected_len <= 5 {
+        println!("+{:#x}: {} expected bytes, nothing left to check after a jump", d.target_rva, d.expected_len);
+        return vise::ERR_NOT_SUPPORTED;
+    }
     let expected = unsafe { std::slice::from_raw_parts(d.expected, d.expected_len as usize) };
     let original = unsafe { AtomicUsize::from_ptr(d.original.cast()) };
     let target = BASE.load(SeqCst) + d.target_rva as usize;
