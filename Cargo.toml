@@ -1,6 +1,6 @@
 [package]
 name = "wardrobe_wheel"
-version = "1.3.1"
+version = "1.3.2"
 edition = "2024"
 license = "GPL-3.0-or-later"
 description = "VISE plugin: CLOTHES tab for the loadout wheel, takes single clothing pieces off and puts them back on"
