@@ -4,7 +4,7 @@ mod detour;
 
 use std::ffi::c_void;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering::SeqCst};
 
 use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress, LoadLibraryW};
 
@@ -15,6 +15,8 @@ pub const TEXT_REFUSED: &str = "WARDROBE_WHEEL_TEXT_REFUSED";
 
 static BASE: AtomicUsize = AtomicUsize::new(0);
 static TICK: Mutex<Option<TickFn>> = Mutex::new(None);
+/// The outfit slot the game says is active.
+pub static ACTIVE_OUTFIT: AtomicU32 = AtomicU32::new(0xB8A0_5664);
 pub static NATIVES: Mutex<Vec<(u64, Vec<u64>)>> = Mutex::new(Vec::new());
 
 unsafe extern "C" fn log(_: *mut c_void, _level: i32, text: Str) {
@@ -33,6 +35,12 @@ unsafe extern "C" fn invoke_native(_: *mut c_void, hash: u64, call: *mut NativeC
     let call = unsafe { &mut *call };
     NATIVES.lock().unwrap().push((hash, call.args[..call.arg_count as usize].to_vec()));
     call.returns = [0xAA, 0xBB, 0, 0];
+    if hash == 0x191B_F9A5_3177_25A0 {
+        call.returns[0] = ACTIVE_OUTFIT.load(SeqCst) as u64;
+    }
+    if hash == 0x5649_5345_4949_4144 {
+        call.returns[0] = 1; // VISE::_ITEM_INFO_ADD
+    }
     vise::OK
 }
 unsafe extern "C" fn register_hook(_: *mut c_void, desc: *const HookDesc, _: *mut Handle) -> Status {

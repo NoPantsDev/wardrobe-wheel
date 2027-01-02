@@ -119,6 +119,7 @@ const ITEMS: &[(&str, u32, &[u32])] = &[
         &[
             0xb717_4333, /* tshirts */
             0x3f50_f104, /* tanktops */
+            0x3459_6ce1, /* basetops: mesh and sports tops, some worn over a bra */
             0x1b3e_549c, /* shirts */
             0x690f_fee0, /* sweatshirts */
             0x1f46_faee, /* sweaters */
@@ -136,7 +137,7 @@ const ITEMS: &[(&str, u32, &[u32])] = &[
     (
         "Bra / Pasties",
         text::TXT_BRA,
-        &[0xa997_270c /* Bras */, 0x3459_6ce1 /* basetops */, 0xb26e_035d /* lingerie */, 0x1fa3_2872 /* Swimsuit */, 0xb448_9362 /* tapes */],
+        &[0xa997_270c /* Bras */, 0xb26e_035d /* lingerie */, 0x1fa3_2872 /* Swimsuit */, 0xb448_9362 /* tapes */],
     ),
     ("Bottoms", 0xe16f_0df6, &[0x1d4c_528a /* Pants */, 0x9173_11a8 /* Shorts */, 0xa0e3_ab7f /* Skirts */]),
     ("Underwear", text::TXT_UNDERWEAR, &[0x768b_c00a /* undies */, 0x4e34_7dc1 /* basebottoms */]),
@@ -161,11 +162,16 @@ const ITEMS: &[(&str, u32, &[u32])] = &[
         text::TXT_JACKETS,
         &[0xb82d_0dba /* jackets */, 0xe06d_30ce /* coats */, 0x485e_e834 /* vests */, 0x70d4_be6a /* hoodies */],
     ),
+    ("Update current outfit", text::TXT_RECORD, &[]), // no clothes: see `RECORD`
 ];
+/// The slot that is not clothing: updates the game's record of the worn outfit.
+const RECORD: usize = ITEMS.len() - 1;
 
 static LAST_TICK: AtomicU64 = AtomicU64::new(0);
 static LAST_STEP: AtomicU64 = AtomicU64::new(0);
 static LAST_KEEP: AtomicU64 = AtomicU64::new(0);
+/// The record is to be updated once no piece is on its way on or off.
+static RECORD_DUE: AtomicBool = AtomicBool::new(false);
 
 // Wheel state, as the wheel script handed it to the UI in its latest refresh burst (set in the probes).
 /// The live root (found and checked in the latest burst), or 0.
@@ -349,6 +355,7 @@ impl State {
 
 /// Lucia's model name hash (archetype +0x60); the nude pieces below fit only this model.
 const LUCIA_MODEL: u64 = 0x6b13_b6b4_3f95_9856;
+const JASON_MODEL: u64 = 0xfbf1_dae4_1545_b75d;
 const BASE_VARIANT: u32 = 0x44e2_1c90; // joaat("base")
 /// Lucia's nude pieces, (piece, slot): nipples; genitals and pubic hair.
 const NUDE_TOP: &[(u32, u32)] = &[(0xc4a5_0ff5, 0x560b_fb65)];
@@ -362,20 +369,35 @@ fn on_lucias_model(ped: usize) -> bool {
     model_key(ped) == Some(LUCIA_MODEL)
 }
 
+/// The hash under which the game stores this character's outfits.
+pub(crate) fn lucia_or_jason(ped: usize) -> Option<u32> {
+    match model_key(ped)? {
+        LUCIA_MODEL => Some(0xD058_819F),
+        JASON_MODEL => Some(0x072B_3FF4),
+        _ => None,
+    }
+}
+
+const ONE_PIECES: &[u32] = &[
+    0xe067_789f, /* dress */
+    0xa292_6f9b, /* dresses */
+    0x8024_7d56, /* jumpsuits */
+    0xa90a_e93c, /* overalls */
+    0xbcfe_ad6c, /* rompers */
+    0xf2a8_5059, /* bodysuits */
+    0x1fa3_2872, /* swimsuit */
+    0xac82_ad6b, /* fullbody */
+];
+
+/// Bottoms or a one-piece.
+pub(crate) fn covers_below(slot: u32) -> bool {
+    item_of(slot) == Some(BOTTOMS) || ONE_PIECES.contains(&slot)
+}
+
 /// The nude pieces that taking off wheel item `i` uncovers: Top (0) / Bra+Pasties (1) the chest,
 /// Bottoms (2) / Underwear (3) below, Jackets (6) the chest if nothing in `list` is worn under them.
 /// A one-piece uncovers both.
 fn nude_for(i: usize, pieces: &[Piece], list: &[Piece]) -> Vec<(u32, u32)> {
-    const ONE_PIECES: &[u32] = &[
-        0xe067_789f, /* dress */
-        0xa292_6f9b, /* dresses */
-        0x8024_7d56, /* jumpsuits */
-        0xa90a_e93c, /* overalls */
-        0xbcfe_ad6c, /* rompers */
-        0xf2a8_5059, /* bodysuits */
-        0x1fa3_2872, /* swimsuit */
-        0xac82_ad6b, /* fullbody */
-    ];
     let chest = matches!(i, 0 | 1) || i == 6 && !list.iter().any(|p| matches!(item_of(p.slot), Some(0 | 1)));
     let below = matches!(i, 2 | 3) || pieces.iter().any(|p| ONE_PIECES.contains(&p.slot));
     [(chest, NUDE_TOP), (below, NUDE_BOTTOM)].iter().filter(|(on, _)| *on).flat_map(|(_, nude)| *nude).copied().collect()
@@ -395,11 +417,14 @@ fn write<T: Copy>(at: usize, v: T) {
 // ---------------------------------------------------------------------------------------------------------------
 // The player and what they wear
 
-fn player_ped() -> Option<usize> {
+pub(crate) fn player_ped() -> Option<usize> {
     read::<usize>(base() + RVA_PLAYER_PED).filter(|&p| p != 0)
 }
 
-fn item_of(slot: u32) -> Option<usize> {
+pub(crate) const BOTTOMS: usize = 2;
+pub(crate) const UNDERWEAR: usize = 3;
+
+pub(crate) fn item_of(slot: u32) -> Option<usize> {
     ITEMS.iter().position(|(_, _, slots)| slots.contains(&slot))
 }
 
@@ -599,7 +624,7 @@ fn leave_wardrobe_wheel(new_tab: u8, grace_swallow: bool) {
 /// Bitmask of which of our clothing categories (bit = slot) the player is currently wearing.
 fn worn_mask() -> u8 {
     let Some(ped) = player_ped() else { return 0 };
-    let mut mask = 0u8;
+    let mut mask = (crate::record::done() as u8) << RECORD;
     for p in clothing::worn(ped) {
         if let Some(i) = item_of(p.slot) {
             mask |= 1 << i;
@@ -986,7 +1011,11 @@ fn write_root_field(r: usize, off: usize, i: usize, (worn_here, taken_here): (bo
         _ => return,
     }
     if off == R_USE_VISIBLE {
-        text::set_prompt(if worn_here { text::Prompt::TakeOff } else { text::Prompt::PutOn });
+        text::set_prompt(match worn_here {
+            _ if i == RECORD => text::Prompt::Update,
+            true => text::Prompt::TakeOff,
+            false => text::Prompt::PutOn,
+        });
     }
 }
 
@@ -1050,6 +1079,7 @@ fn redraw() {
             USED_WHILE_OPEN.store(false, Ordering::Relaxed);
             WHEEL_CANCELLED.store(false, Ordering::Relaxed);
             snapshot_native_root(r);
+            crate::record::outdated();
             let mask = worn_mask();
             IN_OURS.with(|flag| flag.set(true));
             for slot in 0..8 {
@@ -1066,7 +1096,7 @@ fn redraw() {
             let f = read::<u32>(r + R_FOCUS).unwrap_or(FOCUS_NONE) as usize;
             IN_OURS.with(|flag| flag.set(false));
             paint_clothes_focus(r, f);
-            wlog(format!("entered CLOTHES tab via RB (focus={f}, mask={mask:07b})"));
+            wlog(format!("entered CLOTHES tab via RB (focus={f}, mask={mask:08b})"));
         } else {
             text::set_prompt(text::Prompt::Stock);
             FOCUSED_SLOT.store(255, Ordering::Relaxed);
@@ -1097,6 +1127,9 @@ fn redraw() {
 
 /// (the player wears a piece of this item, pieces of it are taken off and can be put back).
 fn layer_state(i: usize) -> (bool, bool) {
+    if i == RECORD {
+        return (crate::record::done(), true);
+    }
     let Some(ped) = player_ped() else { return (false, false) };
     let w = clothing::worn(ped).iter().any(|p| item_of(p.slot) == Some(i));
     let t = !STATE.lock().unwrap_or_else(|e| e.into_inner()).taken[i].is_empty();
@@ -1144,6 +1177,11 @@ pub(crate) fn tick() {
         unlock(b + RVA_NATIVES_LOCK);
     }
     IN_TICK.with(|f| f.set(false));
+}
+
+/// The focused tile is out of date.
+pub(crate) fn redraw_soon() {
+    NEED_REDRAW.store(true, Ordering::Relaxed);
 }
 
 fn work(now: u64) {
@@ -1205,6 +1243,13 @@ fn work(now: u64) {
             NEED_REDRAW.store(true, Ordering::Relaxed);
         }
         return;
+    }
+    // A clothing request takes a moment to arrive on the character.
+    if st.queue.is_empty()
+        && now.saturating_sub(LAST_STEP.load(Ordering::Relaxed)) >= 500
+        && RECORD_DUE.swap(false, Ordering::Relaxed)
+    {
+        crate::record::ask();
     }
     // Pause keep-off / nude-readd while inside the safehouse wardrobe or a clothing store, and on exit
     // sync `taken` against `clothing::worn(player)` so any clothes equipped in the wardrobe/store stay on.
@@ -1268,6 +1313,11 @@ fn work(now: u64) {
 
 /// Take Off / Put On for the wheel item `i`.
 fn use_item(player: usize, i: usize) {
+    if i == RECORD {
+        RECORD_DUE.store(true, Ordering::Relaxed);
+        return;
+    }
+    crate::record::outdated();
     let list = clothing::worn(player);
     let pieces: Vec<Piece> = list.iter().copied().filter(|p| item_of(p.slot) == Some(i)).collect();
     let mut st = STATE.lock().unwrap_or_else(|e| e.into_inner());

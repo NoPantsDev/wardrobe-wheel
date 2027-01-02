@@ -21,7 +21,7 @@ struct Shape {
 }
 
 /// In the order of the wheel's slots.
-const SHAPES: [Shape; 7] = [
+const SHAPES: [Shape; 8] = [
     // Top: a T-shirt
     Shape {
         mirrored: true,
@@ -122,6 +122,20 @@ const SHAPES: [Shape; 7] = [
             &[(32.0, 58.0), (40.0, 70.0)],
             &[(79.5, 73.0), (92.5, 69.0)],
             &[(20.5, 73.0), (7.5, 69.0)],
+        ],
+        glass: false,
+    },
+    // Update current outfit: a clipboard with a check mark
+    Shape {
+        mirrored: true,
+        outline: &[
+            (50.0, 8.0), (58.0, 9.0), (62.0, 16.0), (78.0, 16.0), (80.0, 19.0), (80.0, 89.0), (77.0, 92.0), (50.0, 92.0),
+        ],
+        lines: &[
+            &[(36.0, 16.0), (36.0, 25.0), (64.0, 25.0), (64.0, 16.0)],
+            &[(33.0, 57.0), (45.0, 70.0), (68.0, 42.0)],
+            &[(34.5, 55.5), (45.0, 67.0), (66.5, 40.5)],
+            &[(31.5, 58.5), (45.0, 73.0), (69.5, 43.5)],
         ],
         glass: false,
     },
@@ -230,6 +244,7 @@ pub(crate) fn tick() {
         c"wardrobe_wheel_shoes",
         c"wardrobe_wheel_accessories",
         c"wardrobe_wheel_jackets",
+        c"wardrobe_wheel_record",
     ];
     match WAIT.load(Relaxed) {
         u32::MAX => return,

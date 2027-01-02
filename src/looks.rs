@@ -56,11 +56,17 @@ fn default_outfit() -> Option<u32> {
 }
 
 /// VISE's script tick: natives may be called here.
-pub(crate) unsafe extern "C" fn tick(_user: *mut c_void, _dt: f64) {
+pub(crate) unsafe extern "C" fn tick(_user: *mut c_void, dt: f64) {
     if crate::active() {
         crate::text::tick();
     }
+    if let Some(host) = crate::host() {
+        crate::underwear::tick(host, dt);
+    }
     crate::icons::tick();
+    if crate::host().is_some_and(crate::record::tick) {
+        crate::wheel::redraw_soon();
+    }
     if !WANTED.swap(false, Relaxed) {
         return;
     }

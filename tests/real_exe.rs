@@ -17,8 +17,8 @@ fn every_hook_is_placed_in_the_real_game_image() {
 
     assert_eq!(support::load_plugin(base), 0);
 
-    // text lookup, UI event, UI reply, natives lock, pad button, push event
-    for rva in [0x0375_D280, 0x056B_6B10, 0x0230_C540, 0x4B40, 0x0439_EEB0, 0x01B9_6760] {
+    // text lookup, UI event, UI reply, natives lock, pad button, push event, default clothes
+    for rva in [0x0375_D280, 0x056B_6B10, 0x0230_C540, 0x4B40, 0x0439_EEB0, 0x01B9_6760, 0x0277_2770] {
         assert_eq!(byte(rva), 0xE9, "no hook at +{rva:#x}");
     }
 }

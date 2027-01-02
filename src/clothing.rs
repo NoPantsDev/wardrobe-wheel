@@ -63,13 +63,39 @@ pub(crate) fn worn(ped: usize) -> Vec<Piece> {
     out
 }
 
-/// The game has this piece's definition loaded.
-pub(crate) fn item_def_exists(item: u32) -> bool {
+fn item_def(item: u32) -> usize {
     // SAFETY: the game's item-store lookup (store 0, item), a pure lookup.
     unsafe {
         let f: extern "win64" fn(u8, u32) -> usize = std::mem::transmute(base() + RVA_ITEM_DEF);
-        f(0, item) != 0
+        f(0, item)
     }
+}
+
+/// The game has this piece's definition loaded.
+pub(crate) fn item_def_exists(item: u32) -> bool {
+    item_def(item) != 0
+}
+
+/// The clothing slot a piece belongs to, while its definition is loaded.
+pub(crate) fn slot_of(item: u32) -> Option<u32> {
+    read(item_def(item) + 0x18)
+}
+
+/// The garment class some pieces, or the designs they are made from, name for themselves: what fits over what goes by it.
+pub(crate) fn garment_of(item: u32) -> Option<u32> {
+    const GARMENT: u32 = 0xd4a5_bd74;
+    let mut def = item_def(item);
+    for _ in 0..8 {
+        if read::<u32>(def + 0xC)? != 0 {
+            let look = read::<usize>(def + 0x10)?;
+            let (list, count) = (read::<usize>(look + 0xA8)?, read::<u16>(look + 0xB0)? as usize);
+            if let Some(i) = (0..count).find(|i| read(list + i * 0x18) == Some(GARMENT)) {
+                return read(read(list + i * 0x18 + 0x10)?);
+            }
+        }
+        def = item_def(read(def + 4)?);
+    }
+    None
 }
 
 /// The request can succeed a moment later: the ped was busy or no request was free.

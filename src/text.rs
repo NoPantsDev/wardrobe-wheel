@@ -25,6 +25,7 @@ pub(crate) const TXT_BRA: u32 = 0xBEBE_1001;
 pub(crate) const TXT_UNDERWEAR: u32 = 0xBEBE_1002;
 pub(crate) const TXT_ACCESSORIES: u32 = 0xBEBE_1003;
 pub(crate) const TXT_JACKETS: u32 = 0xBEBE_1004;
+pub(crate) const TXT_RECORD: u32 = 0xBEBE_1005;
 
 struct Strings {
     tab: &'static CStr,
@@ -34,8 +35,10 @@ struct Strings {
     underwear: &'static CStr,
     accessories: &'static CStr,
     jackets: &'static CStr,
+    record: &'static CStr,
     take_off: &'static CStr,
     put_on: &'static CStr,
+    update: &'static CStr,
 }
 
 static ENGLISH: Strings = Strings {
@@ -45,8 +48,10 @@ static ENGLISH: Strings = Strings {
     underwear: c"Underwear",
     accessories: c"Accessories",
     jackets: c"Jackets",
+    record: c"Update Current Outfit",
     take_off: c"Take Off",
     put_on: c"Put On",
+    update: c"Update",
 };
 
 static GERMAN: Strings = Strings {
@@ -56,8 +61,10 @@ static GERMAN: Strings = Strings {
     underwear: c"Unterwäsche",
     accessories: c"Accessoires",
     jackets: c"Jacken",
+    record: c"Aktuelles Outfit aktualisieren",
     take_off: c"Ausziehen",
     put_on: c"Anziehen",
+    update: c"Aktualisieren",
 };
 
 static STRINGS: OnceLock<&'static Strings> = OnceLock::new();
@@ -75,6 +82,7 @@ pub(crate) enum Prompt {
     Stock,
     TakeOff,
     PutOn,
+    Update,
 }
 
 pub(crate) fn set_prompt(prompt: Prompt) {
@@ -88,6 +96,7 @@ fn override_prompt() {
     match PROMPT.load(Ordering::Relaxed) {
         p if p == Prompt::TakeOff as u8 => _ = gameui::text_override(TXT_PROMPT, s.take_off),
         p if p == Prompt::PutOn as u8 => _ = gameui::text_override(TXT_PROMPT, s.put_on),
+        p if p == Prompt::Update as u8 => _ = gameui::text_override(TXT_PROMPT, s.update),
         _ => gameui::text_clear(TXT_PROMPT),
     }
 }
@@ -112,6 +121,7 @@ pub(crate) fn tick() {
         (TXT_UNDERWEAR, s.underwear),
         (TXT_ACCESSORIES, s.accessories),
         (TXT_JACKETS, s.jackets),
+        (TXT_RECORD, s.record),
         (TXT_PROMPT, s.take_off),
     ] {
         let status = gameui::text_override(hash, words);
@@ -133,7 +143,7 @@ pub(crate) fn clear_overrides() {
         OVERRIDES_SET.store(false, Ordering::Relaxed);
         for hash in [
             TAB_ITEMS_LO, TAB_ITEMS_UP, TAB_VEHICLE_LO, TAB_VEHICLE_UP, TXT_BRA, TXT_UNDERWEAR, TXT_ACCESSORIES,
-            TXT_JACKETS, TXT_PROMPT,
+            TXT_JACKETS, TXT_RECORD, TXT_PROMPT,
         ] {
             gameui::text_clear(hash);
         }
@@ -170,9 +180,11 @@ unsafe extern "system" fn hook_text_lookup(ctx: *mut c_void, hash: u32, flag: u3
         TXT_UNDERWEAR => s.underwear,
         TXT_ACCESSORIES => s.accessories,
         TXT_JACKETS => s.jackets,
+        TXT_RECORD => s.record,
         TXT_PROMPT => match PROMPT.load(Ordering::Relaxed) {
             p if p == Prompt::TakeOff as u8 => s.take_off,
             p if p == Prompt::PutOn as u8 => s.put_on,
+            p if p == Prompt::Update as u8 => s.update,
             _ => return stock(hash),
         },
         _ => return stock(hash),

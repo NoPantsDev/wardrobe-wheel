@@ -2,13 +2,16 @@
 //!
 //! Extracted from bbc-mods (fxceless and contributors, GPL-3.0-or-later).
 
+mod bare;
 mod clothing;
 mod game;
 mod gameui;
 mod icons;
 mod looks;
 mod probes;
+mod record;
 mod text;
+mod underwear;
 pub mod vise;
 mod wheel;
 
@@ -44,7 +47,8 @@ fn install(host: Host) -> Result<(), String> {
     host.on_tick(looks::tick)?;
     text::install(host)?;
     wheel::install(host)?;
-    probes::install(host)
+    probes::install(host)?;
+    bare::install(host)
 }
 
 /// # Safety
